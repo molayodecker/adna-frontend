@@ -60,7 +60,6 @@ function ThankYouActions({
 
 export function ZeffyThankYouPage() {
   const [checkoutStatus, setCheckoutStatus] = useState<CheckoutStatus | null>(null)
-  const [isPolling, setIsPolling] = useState(false)
   const [timedOut, setTimedOut] = useState(false)
   const hasRegistrationCheckout = Boolean(readPendingCheckout()?.token)
   const complimentary = readComplimentaryRegistration()
@@ -72,7 +71,6 @@ export function ZeffyThankYouPage() {
     let cancelled = false
     let attempts = 0
     let timer: number | undefined
-    setIsPolling(true)
 
     async function poll() {
       try {
@@ -83,7 +81,6 @@ export function ZeffyThankYouPage() {
 
         if (next.status === 'confirmed') {
           clearPendingCheckout()
-          setIsPolling(false)
           return
         }
 
@@ -91,18 +88,14 @@ export function ZeffyThankYouPage() {
           attempts += 1
           if (attempts >= MAX_POLLS) {
             setTimedOut(true)
-            setIsPolling(false)
             return
           }
           timer = window.setTimeout(() => {
             void poll()
           }, POLL_INTERVAL_MS)
-          return
         }
-
-        setIsPolling(false)
       } catch {
-        if (!cancelled) setIsPolling(false)
+        // Keep the confirming state when the status request fails before a result arrives.
       }
     }
 
@@ -114,7 +107,7 @@ export function ZeffyThankYouPage() {
     }
   }, [])
 
-  if (hasRegistrationCheckout && (isPolling || checkoutStatus === null)) {
+  if (hasRegistrationCheckout && checkoutStatus === null) {
     return (
       <ThankYouShell>
         <p className="zeffy-thank-you__eyebrow">Payment received</p>

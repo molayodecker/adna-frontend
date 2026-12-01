@@ -201,7 +201,9 @@ test.describe('African timezone membership', () => {
     await fillMembershipFormStep3(form)
 
     await expect(form.getByRole('heading', { name: 'Membership Type' })).toBeVisible()
-    await expect(form.getByTestId('membership-timezone-note')).toContainText('No payment is required')
+    await expect(form.getByTestId('membership-timezone-note')).toContainText(
+      'No payment is required',
+    )
     await form.getByTestId('membership-type-select').click()
     await page.getByRole('option', { name: 'Professional Membership (Free)', exact: true }).click()
     await form.getByTestId('membership-form-go-review').click()

@@ -14,10 +14,7 @@ function formatName(data: MembershipFormValues) {
     .join(' ')
 }
 
-function buildReviewSections(
-  data: MembershipFormValues,
-  complimentary: boolean,
-): ReviewSection[] {
+function buildReviewSections(data: MembershipFormValues, complimentary: boolean): ReviewSection[] {
   const licenceRows = [...data.licences]
   if (data.showSpeciality && data.licenceSpeciality.trim()) {
     licenceRows.push(`Speciality: ${data.licenceSpeciality.trim()}`)
