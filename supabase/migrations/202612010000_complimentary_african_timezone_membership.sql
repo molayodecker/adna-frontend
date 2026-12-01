@@ -56,10 +56,15 @@ begin
   from public.members
   where lower(email) = lower(btrim(p_email))
   order by created_at desc
-  limit 1;
+  limit 1
+  for update;
 
   if v_member.id is null then
     return json_build_object('success', false, 'error', 'Member not found.');
+  end if;
+
+  if v_member.deactivated is distinct from false or v_member.deactivated_at is not null then
+    return json_build_object('success', false, 'error', 'This account is deactivated.');
   end if;
 
   if v_member.created_at < now() - interval '24 hours' then
@@ -123,8 +128,6 @@ begin
   update public.members
   set
     is_active = true,
-    deactivated = false,
-    deactivated_at = null,
     registration_timezone = v_timezone
   where id = v_member.id;
 
