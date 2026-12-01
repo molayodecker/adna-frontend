@@ -58,6 +58,9 @@ test.describe('Member portal membership upgrades', () => {
   })
 
   test('Pay with Zeffy opens checkout in a new tab', async ({ page, context }) => {
+    await context.route(ZEFFY_MEMBERSHIP_URL_PATTERN, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<html><body>Zeffy checkout</body></html>' }),
+    )
     await openPortalDashboard(page, 'regular')
 
     const [zeffyPage] = await Promise.all([
