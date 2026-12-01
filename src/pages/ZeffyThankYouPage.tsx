@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { adnaLogoUrl } from '../lib/branding'
 import { PORTAL_LOGIN_PATH } from '../lib/memberAuth'
+import { readComplimentaryRegistration } from '../lib/complimentaryMembership'
 import {
   clearPendingCheckout,
   fetchCheckoutStatus,
@@ -62,6 +63,7 @@ export function ZeffyThankYouPage() {
   const [isPolling, setIsPolling] = useState(false)
   const [timedOut, setTimedOut] = useState(false)
   const hasRegistrationCheckout = Boolean(readPendingCheckout()?.token)
+  const complimentary = readComplimentaryRegistration()
 
   useEffect(() => {
     const pending = readPendingCheckout()
@@ -176,6 +178,31 @@ export function ZeffyThankYouPage() {
               minutes ago, contact <a href="mailto:info@a-dna.org">info@a-dna.org</a>.
             </p>
           )}
+        </div>
+      </ThankYouShell>
+    )
+  }
+
+  if (complimentary && !hasRegistrationCheckout) {
+    return (
+      <ThankYouShell>
+        <div data-testid="membership-complimentary-success">
+          <p className="zeffy-thank-you__icon" aria-hidden="true">
+            ✅
+          </p>
+          <h1 className="zeffy-thank-you__title font-heading">Welcome to A-DNA!</h1>
+          <p className="zeffy-thank-you__lead">
+            {complimentary.firstName ? `${complimentary.firstName}, your` : 'Your'}{' '}
+            {complimentary.membershipLabel} membership is active at no cost.
+          </p>
+          <p className="zeffy-thank-you__copy">
+            People registering from an African timezone join free. A confirmation email is on its
+            way. Sign in with {complimentary.email} to open the member portal.
+          </p>
+          <ThankYouActions
+            primary={{ to: PORTAL_LOGIN_PATH, label: 'Sign in to the Member Portal' }}
+            secondary={{ to: '/membership', label: 'Back to membership' }}
+          />
         </div>
       </ThankYouShell>
     )
