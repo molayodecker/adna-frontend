@@ -11,6 +11,13 @@ alter table public.conference_prepaid_invites
   add constraint conference_prepaid_invites_provider_check
   check (provider in ('zeffy', 'paystack'));
 
+-- References are unique within a provider, just like the payment audit.
+alter table public.conference_prepaid_invites
+  drop constraint if exists conference_prepaid_invites_external_payment_id_key,
+  drop constraint if exists conference_prepaid_invites_provider_payment_key,
+  add constraint conference_prepaid_invites_provider_payment_key
+    unique (provider, external_payment_id);
+
 create or replace function public.complete_prepaid_conference_registration(
   p_token text,
   p_first_name text,
@@ -37,7 +44,8 @@ as $$
 declare
   v_invite public.conference_prepaid_invites%rowtype;
   v_registration_id uuid;
-  v_audit_registration_id uuid;
+  v_payment record;
+  v_apply text;
 begin
   if nullif(btrim(p_token), '') is null then
     return json_build_object('success', false, 'error', 'This registration link is not valid.');
@@ -77,6 +85,14 @@ begin
 
   if exists (
     select 1
+    from unnest(array[p_professional_role, p_dietary_requirements, p_accessibility_needs]) as choices(val)
+    where val ~* '^[[:space:]]*(other[[:space:]]*:?)?[[:space:]]*$'
+  ) then
+    return json_build_object('success', false, 'error', 'Please specify each Other selection.');
+  end if;
+
+  if exists (
+    select 1
     from public.conference_registrations
     where conference_id = v_invite.conference_id
       and lower(email::text) = lower(v_invite.email)
@@ -85,6 +101,28 @@ begin
       'success', false,
       'error', 'This email is already registered for the conference.'
     );
+  end if;
+
+  -- Only a trusted payment handler can establish Paystack success. An invite
+  -- alone is not a receipt. Legacy Zeffy invites use the original finalizer.
+  select registration_id, status, amount_cents, currency
+    into v_payment
+  from public.provider_payment_audit
+  where provider = v_invite.provider
+    and external_payment_id = v_invite.external_payment_id
+  for update;
+
+  if (not found and v_invite.provider = 'paystack')
+    or (found and (
+      v_payment.registration_id is not null
+      or v_payment.status is distinct from 'succeeded'
+      or v_payment.amount_cents is distinct from v_invite.amount_cents
+      or v_payment.currency is distinct from v_invite.currency
+    ))
+    or v_invite.registration_amount * 100 <> v_invite.amount_cents
+    or (v_invite.provider = 'zeffy' and v_invite.currency <> 'USD')
+  then
+    return json_build_object('success', false, 'error', 'We could not verify this payment. Please contact support.');
   end if;
 
   insert into public.conference_registrations (
@@ -140,51 +178,32 @@ begin
   )
   returning id into v_registration_id;
 
-  insert into public.provider_payment_audit (
-    provider,
-    external_payment_id,
-    event_type,
-    registration_id,
-    amount_cents,
-    currency,
-    status,
-    payload
-  ) values (
-    v_invite.provider,
-    v_invite.external_payment_id,
-    'payment.reconciled',
-    null,
-    v_invite.amount_cents,
-    v_invite.currency,
-    'succeeded',
-    jsonb_build_object('source', 'prepaid_registration')
-  )
-  on conflict (provider, external_payment_id) do nothing;
+  if v_invite.provider = 'zeffy' then
+    v_apply := public.finalize_zeffy_registration_payment(
+      v_registration_id, v_invite.external_payment_id, v_invite.amount_cents
+    );
+    if v_apply is distinct from 'paid' then
+      raise exception 'prepaid payment could not be applied: %', v_apply;
+    end if;
+  else
+    update public.provider_payment_audit
+    set registration_id = v_registration_id
+    where provider = 'paystack'
+      and external_payment_id = v_invite.external_payment_id
+      and registration_id is null
+      and status = 'succeeded'
+      and amount_cents = v_invite.amount_cents
+      and currency = v_invite.currency;
 
-  select registration_id
-    into v_audit_registration_id
-  from public.provider_payment_audit
-  where provider = v_invite.provider
-    and external_payment_id = v_invite.external_payment_id
-  for update;
+    if not found then
+      raise exception 'prepaid payment could not be applied';
+    end if;
 
-  if v_audit_registration_id is not null
-    and v_audit_registration_id <> v_registration_id
-  then
-    raise exception 'prepaid payment could not be applied: payment_already_used';
+    update public.conference_registrations
+    set payment_status = 'paid',
+        checkout_correlation_reference = v_invite.external_payment_id
+    where id = v_registration_id;
   end if;
-
-  update public.provider_payment_audit
-  set registration_id = v_registration_id
-  where provider = v_invite.provider
-    and external_payment_id = v_invite.external_payment_id
-    and registration_id is null;
-
-  update public.conference_registrations
-  set
-    payment_status = 'paid',
-    checkout_correlation_reference = v_invite.external_payment_id
-  where id = v_registration_id;
 
   update public.conference_prepaid_invites
   set

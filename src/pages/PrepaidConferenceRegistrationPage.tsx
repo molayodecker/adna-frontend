@@ -195,8 +195,8 @@ export function PrepaidConferenceRegistrationPage() {
           Complete your registration
         </h1>
         <p style={{ color: '#475569', lineHeight: 1.7, marginTop: '0.75rem' }}>
-          Your conference payment is already received. This form finishes your registration. You
-          will not be sent to Zeffy and you will not be charged again.
+          Your conference payment has already been received. Complete your registration below. No
+          additional payment is required.
         </p>
 
         {loading && <p style={{ marginTop: '2rem', color: '#475569' }}>Checking your link…</p>}
@@ -447,6 +447,7 @@ function Field({
       {label}
       <input
         required={required}
+        pattern={required ? String.raw`.*\S.*` : undefined}
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
